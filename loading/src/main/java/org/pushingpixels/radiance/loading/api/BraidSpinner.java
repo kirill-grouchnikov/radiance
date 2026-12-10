@@ -112,7 +112,6 @@ public class BraidSpinner extends BaseSpinner {
                                     .goingThrough(X_KEY_FRAMES))
                     .setEase(new Linear())
                     .setDuration(this.duration)
-                    .setInitialDelay(index * this.duration / 3)
                     .build();
         }
 
@@ -127,7 +126,6 @@ public class BraidSpinner extends BaseSpinner {
                                     .goingThrough(Y_KEY_FRAMES))
                     .setEase(new Linear())
                     .setDuration(this.duration / 2)
-                    .setInitialDelay((int) (((index / 3f + 0.375f) % 0.5f) * this.duration))
                     .build();
         }
 
@@ -137,11 +135,14 @@ public class BraidSpinner extends BaseSpinner {
             if (BraidSpinner.this.isDisplayable() &&
                     BraidSpinner.this.xOffsetTimelines == xAnimations &&
                     BraidSpinner.this.yOffsetTimelines == yAnimations) {
-                for (SwingRepaintTimeline timeline : xAnimations) {
-                    timeline.playLoop(RepeatBehavior.LOOP);
+                for (int index = 0; index < xAnimations.length; index++) {
+                    int initialOffset = index * BraidSpinner.this.duration / BRAIDS;
+                    xAnimations[index].playLoopSkipping(RepeatBehavior.LOOP, initialOffset);
                 }
-                for (SwingRepaintTimeline timeline : yAnimations) {
-                    timeline.playLoop(RepeatBehavior.LOOP);
+                for (int index = 0; index < yAnimations.length; index++) {
+                    int initialOffset = (int) ((((float) index / BRAIDS + 0.375f) % 0.5f) *
+                            BraidSpinner.this.duration);
+                    yAnimations[index].playLoopSkipping(RepeatBehavior.LOOP, initialOffset);
                 }
             }
         });

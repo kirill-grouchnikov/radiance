@@ -113,7 +113,6 @@ public class JamSpinner extends BaseSpinner {
                                     .goingThrough(CAR_KEY_FRAMES))
                     .setEase(new Linear())
                     .setDuration(this.duration / 2)
-                    .setInitialDelay(index * this.duration / 12)
                     .build();
         }
 
@@ -124,8 +123,9 @@ public class JamSpinner extends BaseSpinner {
                     JamSpinner.this.roadTimeline == roadAnimation &&
                     JamSpinner.this.carTimelines == animations) {
                 roadAnimation.playLoop(RepeatBehavior.LOOP);
-                for (SwingRepaintTimeline timeline : animations) {
-                    timeline.playLoop(RepeatBehavior.LOOP);
+                for (int index = 0; index < animations.length; index++) {
+                    animations[index].playLoopSkipping(RepeatBehavior.LOOP,
+                            index * JamSpinner.this.duration / 12);
                 }
             }
         });
