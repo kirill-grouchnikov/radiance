@@ -64,6 +64,7 @@ public class LoadingDemo extends JFrame {
         this.add(new DemoTile(new ArcSpinner(), "Arc"));
         this.add(new DemoTile(new AtomSpinner(), "Atom"));
         this.add(new DemoTile(new BlocksSpinner(), "Blocks"));
+        this.add(new DemoTile(new BraidSpinner(), "Braid"));
         this.add(new DemoTile(new BouncingDotsSpinner(), "Bouncing Dots"));
         this.add(new DemoTile(new CascadeSpinner(), "Cascade"));
         this.add(new DemoTile(new ChevronsSpinner(), "Chevrons"));
@@ -78,6 +79,9 @@ public class LoadingDemo extends JFrame {
         this.add(new DemoTile(new FillSpinner(), "Fill"));
         this.add(new DemoTile(new FlipSpinner(), "Flip"));
         this.add(new DemoTile(new GatherSpinner(), "Gather"));
+        this.add(new DemoTile(new HalvesSpinner(), "Halves"));
+        this.add(new DemoTile(new HexadSpinner(), "Hexad"));
+        this.add(new DemoTile(new JamSpinner(), "Jam"));
         this.add(new DemoTile(new LeapSpinner(), "Leap"));
         this.add(new DemoTile(new LinearDotsSpinner(), "Linear Dots"));
         this.add(new DemoTile(new LoadingSpinner(), "Loading"));
