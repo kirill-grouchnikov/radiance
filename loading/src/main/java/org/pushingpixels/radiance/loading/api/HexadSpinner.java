@@ -34,6 +34,9 @@ import org.pushingpixels.radiance.animation.api.Timeline.RepeatBehavior;
 import org.pushingpixels.radiance.animation.api.ease.Linear;
 import org.pushingpixels.radiance.animation.api.ease.Spline;
 import org.pushingpixels.radiance.animation.api.ease.TimelineEase;
+import org.pushingpixels.radiance.animation.api.interpolator.KeyFrames;
+import org.pushingpixels.radiance.animation.api.interpolator.KeyTimes;
+import org.pushingpixels.radiance.animation.api.interpolator.KeyValues;
 import org.pushingpixels.radiance.animation.api.swing.SwingRepaintTimeline;
 import org.pushingpixels.radiance.common.api.RadianceCommonCortex;
 
@@ -53,15 +56,13 @@ import java.awt.geom.Ellipse2D;
 public class HexadSpinner extends BaseSpinner {
 
     private static final int DEFAULT_DURATION = 2400;
-    private static final float[] KEY_TIMES = {0f, 0.08f, 0.22f, 0.36f, 0.5f, 1f};
-    private static final float[] FOLD_VALUES = {0f, 0f, 4.5f, 4.5f, 0f, 0f};
     private static final TimelineEase EASING = new Spline(0.65f, 0f, 0.35f, 1f);
-    private static final TimelineEase[] EASINGS = {
-            EASING, EASING, EASING, EASING, EASING
-    };
+    private static final KeyFrames<Float> FOLD_KEY_FRAMES = new KeyFrames<>(
+            KeyValues.create(0f, 0f, 4.5f, 4.5f, 0f, 0f),
+            new KeyTimes(0f, 0.08f, 0.22f, 0.36f, 0.5f, 1f), EASING);
 
-    private float progress;
-    private SwingRepaintTimeline timeline;
+    private final float[] folds = {0f, 0f};
+    private SwingRepaintTimeline[] foldTimelines;
 
     /** Creates a hexad spinner with the default color and duration. */
     public HexadSpinner() {
@@ -89,30 +90,40 @@ public class HexadSpinner extends BaseSpinner {
 
     @Override
     protected void startAnimations() {
-        if (this.timeline != null && !this.timeline.isDone()) return;
+        if (this.foldTimelines != null) return;
 
-        this.timeline = SwingRepaintTimeline.repaintBuilder(this)
-                .addPropertyToInterpolate(
-                        Timeline.<Float>property("progress")
-                                .getWith((obj, fieldName) -> progress)
-                                .setWith((obj, fieldName, value) -> progress = value)
-                                .from(0f).to(1f))
-                .setEase(new Linear())
-                .setDuration(this.duration)
-                .build();
+        this.foldTimelines = new SwingRepaintTimeline[this.folds.length];
+        for (int index = 0; index < this.foldTimelines.length; index++) {
+            final int foldIndex = index;
+            this.foldTimelines[index] = SwingRepaintTimeline.repaintBuilder(this)
+                    .addPropertyToInterpolate(
+                            Timeline.<Float>property("fold" + index)
+                                    .getWith((obj, fieldName) -> folds[foldIndex])
+                                    .setWith((obj, fieldName, value) -> folds[foldIndex] = value)
+                                    .goingThrough(FOLD_KEY_FRAMES))
+                    .setEase(new Linear())
+                    .setDuration(this.duration)
+                    .setInitialDelay(index * this.duration / 2)
+                    .build();
+        }
 
+        SwingRepaintTimeline[] animations = this.foldTimelines;
         SwingUtilities.invokeLater(() -> {
-            if (HexadSpinner.this.isDisplayable()) {
-                timeline.playLoop(RepeatBehavior.LOOP);
+            if (HexadSpinner.this.isDisplayable() && HexadSpinner.this.foldTimelines == animations) {
+                for (SwingRepaintTimeline timeline : animations) {
+                    timeline.playLoop(RepeatBehavior.LOOP);
+                }
             }
         });
     }
 
     @Override
     protected void stopAnimations() {
-        if (this.timeline != null) {
-            this.timeline.abort();
-            this.timeline = null;
+        if (this.foldTimelines != null) {
+            for (SwingRepaintTimeline timeline : this.foldTimelines) {
+                timeline.abort();
+            }
+            this.foldTimelines = null;
         }
     }
 
@@ -137,17 +148,11 @@ public class HexadSpinner extends BaseSpinner {
                     float scale = dim / 24f;
                     float centerX = dx + dim / 2f;
                     float centerY = dy + dim / 2f;
-                    float firstFold = SpinnerAnimationUtils.interpolate(progress,
-                            KEY_TIMES, FOLD_VALUES, EASINGS);
-                    float secondFold = SpinnerAnimationUtils.interpolate(
-                            SpinnerAnimationUtils.wrap(progress + 0.5f),
-                            KEY_TIMES, FOLD_VALUES, EASINGS);
-
                     graphics1X.setColor(color);
                     for (int dot = 0; dot < 6; dot++) {
                         Graphics2D rotated = (Graphics2D) graphics1X.create();
                         rotated.rotate(Math.toRadians(dot * 60f), centerX, centerY);
-                        float fold = dot % 2 == 0 ? firstFold : secondFold;
+                        float fold = folds[dot % 2];
                         float radius = 2f * scale;
                         float dotCenterY = centerY - 9f * scale + fold * scale;
                         rotated.fill(new Ellipse2D.Float(

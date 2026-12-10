@@ -32,6 +32,9 @@ package org.pushingpixels.radiance.loading.api;
 import org.pushingpixels.radiance.animation.api.Timeline;
 import org.pushingpixels.radiance.animation.api.Timeline.RepeatBehavior;
 import org.pushingpixels.radiance.animation.api.ease.Linear;
+import org.pushingpixels.radiance.animation.api.interpolator.KeyFrames;
+import org.pushingpixels.radiance.animation.api.interpolator.KeyTimes;
+import org.pushingpixels.radiance.animation.api.interpolator.KeyValues;
 import org.pushingpixels.radiance.animation.api.swing.SwingRepaintTimeline;
 import org.pushingpixels.radiance.common.api.RadianceCommonCortex;
 
@@ -52,9 +55,13 @@ public class JamSpinner extends BaseSpinner {
 
     private static final int DEFAULT_DURATION = 4000;
     private static final float TWO_PI = (float) (2.0 * Math.PI);
+    private static final KeyFrames<Float> CAR_KEY_FRAMES = new KeyFrames<>(
+            KeyValues.create(0f, 1f), new KeyTimes(0f, 1f));
 
-    private float progress;
-    private SwingRepaintTimeline timeline;
+    private final float[] carProgresses = new float[6];
+    private float roadAngle;
+    private SwingRepaintTimeline roadTimeline;
+    private SwingRepaintTimeline[] carTimelines;
 
     /** Creates a jam spinner with the default color and duration. */
     public JamSpinner() {
@@ -82,30 +89,59 @@ public class JamSpinner extends BaseSpinner {
 
     @Override
     protected void startAnimations() {
-        if (this.timeline != null && !this.timeline.isDone()) return;
+        if (this.roadTimeline != null) return;
 
-        this.timeline = SwingRepaintTimeline.repaintBuilder(this)
+        this.roadTimeline = SwingRepaintTimeline.repaintBuilder(this)
                 .addPropertyToInterpolate(
-                        Timeline.<Float>property("progress")
-                                .getWith((obj, fieldName) -> progress)
-                                .setWith((obj, fieldName, value) -> progress = value)
-                                .from(0f).to(1f))
+                        Timeline.<Float>property("roadAngle")
+                                .getWith((obj, fieldName) -> roadAngle)
+                                .setWith((obj, fieldName, value) -> roadAngle = value)
+                                .from(0f).to(-360f))
                 .setEase(new Linear())
                 .setDuration(this.duration)
                 .build();
 
+        this.carTimelines = new SwingRepaintTimeline[this.carProgresses.length];
+        for (int index = 0; index < this.carTimelines.length; index++) {
+            final int carIndex = index;
+            this.carTimelines[index] = SwingRepaintTimeline.repaintBuilder(this)
+                    .addPropertyToInterpolate(
+                            Timeline.<Float>property("carProgress" + index)
+                                    .getWith((obj, fieldName) -> carProgresses[carIndex])
+                                    .setWith((obj, fieldName, value) ->
+                                            carProgresses[carIndex] = value)
+                                    .goingThrough(CAR_KEY_FRAMES))
+                    .setEase(new Linear())
+                    .setDuration(this.duration / 2)
+                    .setInitialDelay(index * this.duration / 12)
+                    .build();
+        }
+
+        SwingRepaintTimeline roadAnimation = this.roadTimeline;
+        SwingRepaintTimeline[] animations = this.carTimelines;
         SwingUtilities.invokeLater(() -> {
-            if (JamSpinner.this.isDisplayable()) {
-                timeline.playLoop(RepeatBehavior.LOOP);
+            if (JamSpinner.this.isDisplayable() &&
+                    JamSpinner.this.roadTimeline == roadAnimation &&
+                    JamSpinner.this.carTimelines == animations) {
+                roadAnimation.playLoop(RepeatBehavior.LOOP);
+                for (SwingRepaintTimeline timeline : animations) {
+                    timeline.playLoop(RepeatBehavior.LOOP);
+                }
             }
         });
     }
 
     @Override
     protected void stopAnimations() {
-        if (this.timeline != null) {
-            this.timeline.abort();
-            this.timeline = null;
+        if (this.roadTimeline != null) {
+            this.roadTimeline.abort();
+            this.roadTimeline = null;
+        }
+        if (this.carTimelines != null) {
+            for (SwingRepaintTimeline timeline : this.carTimelines) {
+                timeline.abort();
+            }
+            this.carTimelines = null;
         }
     }
 
@@ -131,13 +167,12 @@ public class JamSpinner extends BaseSpinner {
                     float centerX = dx + dim / 2f;
                     float centerY = dy + dim / 2f;
                     float orbitRadius = 8.5f * scale;
-
                     Graphics2D rotated = (Graphics2D) graphics1X.create();
-                    rotated.rotate(Math.toRadians(-360f * progress), centerX, centerY);
+                    rotated.rotate(Math.toRadians(roadAngle), centerX, centerY);
                     rotated.setColor(color);
-                    for (int index = 0; index < 6; index++) {
-                        float carProgress = SpinnerAnimationUtils.wrap(
-                                2f * progress + index / 6f);
+                    for (int index = 0; index < carProgresses.length; index++) {
+                        float carProgress = carProgresses[index];
+                        carProgress -= (float) Math.floor(carProgress);
                         float angle = TWO_PI * carProgress +
                                 0.5f * (float) Math.sin(TWO_PI * carProgress);
                         float dotCenterX = centerX + orbitRadius *
@@ -145,8 +180,8 @@ public class JamSpinner extends BaseSpinner {
                         float dotCenterY = centerY + orbitRadius *
                                 (float) Math.sin(-Math.PI / 2.0 + angle);
                         float radius = 1.85f * scale;
-                        rotated.fill(new Ellipse2D.Float(
-                                dotCenterX - radius, dotCenterY - radius,
+                        rotated.fill(new Ellipse2D.Float(dotCenterX - radius,
+                                dotCenterY - radius,
                                 radius * 2f, radius * 2f));
                     }
                     rotated.dispose();

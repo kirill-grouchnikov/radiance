@@ -34,6 +34,9 @@ import org.pushingpixels.radiance.animation.api.Timeline.RepeatBehavior;
 import org.pushingpixels.radiance.animation.api.ease.Linear;
 import org.pushingpixels.radiance.animation.api.ease.Spline;
 import org.pushingpixels.radiance.animation.api.ease.TimelineEase;
+import org.pushingpixels.radiance.animation.api.interpolator.KeyFrames;
+import org.pushingpixels.radiance.animation.api.interpolator.KeyTimes;
+import org.pushingpixels.radiance.animation.api.interpolator.KeyValues;
 import org.pushingpixels.radiance.animation.api.swing.SwingRepaintTimeline;
 import org.pushingpixels.radiance.common.api.RadianceCommonCortex;
 
@@ -52,18 +55,23 @@ import java.awt.geom.Ellipse2D;
  */
 public class BraidSpinner extends BaseSpinner {
 
+    private static final int BRAIDS = 3;
     private static final int DEFAULT_DURATION = 1800;
-    private static final float[] KEY_TIMES = {0f, 0.25f, 0.5f, 0.75f, 1f};
-    private static final float[] X_VALUES = {8.5f, 0f, -8.5f, 0f, 8.5f};
-    private static final float[] Y_VALUES = {4.75f, 0f, -4.75f, 0f, 4.75f};
     private static final TimelineEase ACROSS_EASING = new Spline(0.47f, 0f, 0.745f, 0.715f);
     private static final TimelineEase RETURN_EASING = new Spline(0.39f, 0.575f, 0.565f, 1f);
-    private static final TimelineEase[] EASINGS = {
-            ACROSS_EASING, RETURN_EASING, ACROSS_EASING, RETURN_EASING
-    };
+    private static final KeyFrames<Float> X_KEY_FRAMES = new KeyFrames<>(
+            KeyValues.create(8.5f, 0f, -8.5f, 0f, 8.5f),
+            new KeyTimes(0f, 0.25f, 0.5f, 0.75f, 1f),
+            ACROSS_EASING, RETURN_EASING, ACROSS_EASING, RETURN_EASING);
+    private static final KeyFrames<Float> Y_KEY_FRAMES = new KeyFrames<>(
+            KeyValues.create(4.75f, 0f, -4.75f, 0f, 4.75f),
+            new KeyTimes(0f, 0.25f, 0.5f, 0.75f, 1.0f),
+            ACROSS_EASING, RETURN_EASING, ACROSS_EASING, RETURN_EASING);
 
-    private float progress;
-    private SwingRepaintTimeline timeline;
+    private final float[] xOffsets = {8.5f, 8.5f, 8.5f};
+    private final float[] yOffsets = {4.75f, 4.75f, 4.75f};
+    private SwingRepaintTimeline[] xOffsetTimelines;
+    private SwingRepaintTimeline[] yOffsetTimelines;
 
     /** Creates a braid spinner with the default color and duration. */
     public BraidSpinner() {
@@ -91,30 +99,67 @@ public class BraidSpinner extends BaseSpinner {
 
     @Override
     protected void startAnimations() {
-        if (this.timeline != null && !this.timeline.isDone()) return;
+        if (this.xOffsetTimelines != null) return;
 
-        this.timeline = SwingRepaintTimeline.repaintBuilder(this)
-                .addPropertyToInterpolate(
-                        Timeline.<Float>property("progress")
-                                .getWith((obj, fieldName) -> progress)
-                                .setWith((obj, fieldName, value) -> progress = value)
-                                .from(0f).to(1f))
-                .setEase(new Linear())
-                .setDuration(this.duration)
-                .build();
+        this.xOffsetTimelines = new SwingRepaintTimeline[BRAIDS];
+        for (int index = 0; index < BRAIDS; index++) {
+            final int offsetIndex = index;
+            this.xOffsetTimelines[index] = SwingRepaintTimeline.repaintBuilder(this)
+                    .addPropertyToInterpolate(
+                            Timeline.<Float>property("xOffset" + index)
+                                    .getWith((obj, fieldName) -> xOffsets[offsetIndex])
+                                    .setWith((obj, fieldName, value) -> xOffsets[offsetIndex] = value)
+                                    .goingThrough(X_KEY_FRAMES))
+                    .setEase(new Linear())
+                    .setDuration(this.duration)
+                    .setInitialDelay(index * this.duration / 3)
+                    .build();
+        }
 
+        this.yOffsetTimelines = new SwingRepaintTimeline[BRAIDS];
+        for (int index = 0; index < BRAIDS; index++) {
+            final int offsetIndex = index;
+            this.yOffsetTimelines[index] = SwingRepaintTimeline.repaintBuilder(this)
+                    .addPropertyToInterpolate(
+                            Timeline.<Float>property("yOffset" + index)
+                                    .getWith((obj, fieldName) -> yOffsets[offsetIndex])
+                                    .setWith((obj, fieldName, value) -> yOffsets[offsetIndex] = value)
+                                    .goingThrough(Y_KEY_FRAMES))
+                    .setEase(new Linear())
+                    .setDuration(this.duration / 2)
+                    .setInitialDelay((int) (((index / 3f + 0.375f) % 0.5f) * this.duration))
+                    .build();
+        }
+
+        SwingRepaintTimeline[] xAnimations = this.xOffsetTimelines;
+        SwingRepaintTimeline[] yAnimations = this.yOffsetTimelines;
         SwingUtilities.invokeLater(() -> {
-            if (BraidSpinner.this.isDisplayable()) {
-                timeline.playLoop(RepeatBehavior.LOOP);
+            if (BraidSpinner.this.isDisplayable() &&
+                    BraidSpinner.this.xOffsetTimelines == xAnimations &&
+                    BraidSpinner.this.yOffsetTimelines == yAnimations) {
+                for (SwingRepaintTimeline timeline : xAnimations) {
+                    timeline.playLoop(RepeatBehavior.LOOP);
+                }
+                for (SwingRepaintTimeline timeline : yAnimations) {
+                    timeline.playLoop(RepeatBehavior.LOOP);
+                }
             }
         });
     }
 
     @Override
     protected void stopAnimations() {
-        if (this.timeline != null) {
-            this.timeline.abort();
-            this.timeline = null;
+        if (this.xOffsetTimelines != null) {
+            for (SwingRepaintTimeline timeline : this.xOffsetTimelines) {
+                timeline.abort();
+            }
+            this.xOffsetTimelines = null;
+        }
+        if (this.yOffsetTimelines != null) {
+            for (SwingRepaintTimeline timeline : this.yOffsetTimelines) {
+                timeline.abort();
+            }
+            this.yOffsetTimelines = null;
         }
     }
 
@@ -143,16 +188,9 @@ public class BraidSpinner extends BaseSpinner {
 
                     graphics1X.setColor(color);
                     for (int index = 0; index < 3; index++) {
-                        float xOffset = SpinnerAnimationUtils.interpolate(
-                                SpinnerAnimationUtils.wrap(progress + index / 3f),
-                                KEY_TIMES, X_VALUES, EASINGS);
-                        float phase = (index / 3f + 0.375f) % 0.5f;
-                        float yProgress = SpinnerAnimationUtils.wrap(2f * progress + 2f * phase);
-                        float yOffset = SpinnerAnimationUtils.interpolate(
-                                yProgress, KEY_TIMES, Y_VALUES, EASINGS);
                         graphics1X.fill(new Ellipse2D.Float(
-                                center + xOffset * scale - radius,
-                                centerY + yOffset * scale - radius,
+                                center + xOffsets[index] * scale - radius,
+                                centerY + yOffsets[index] * scale - radius,
                                 radius * 2f, radius * 2f));
                     }
                 });

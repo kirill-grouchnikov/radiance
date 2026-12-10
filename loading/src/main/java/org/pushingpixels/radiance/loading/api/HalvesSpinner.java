@@ -34,6 +34,9 @@ import org.pushingpixels.radiance.animation.api.Timeline.RepeatBehavior;
 import org.pushingpixels.radiance.animation.api.ease.Linear;
 import org.pushingpixels.radiance.animation.api.ease.Spline;
 import org.pushingpixels.radiance.animation.api.ease.TimelineEase;
+import org.pushingpixels.radiance.animation.api.interpolator.KeyFrames;
+import org.pushingpixels.radiance.animation.api.interpolator.KeyTimes;
+import org.pushingpixels.radiance.animation.api.interpolator.KeyValues;
 import org.pushingpixels.radiance.animation.api.swing.SwingRepaintTimeline;
 import org.pushingpixels.radiance.common.api.RadianceCommonCortex;
 
@@ -53,24 +56,19 @@ import java.awt.geom.Path2D;
 public class HalvesSpinner extends BaseSpinner {
 
     private static final int DEFAULT_DURATION = 3200;
-    private static final float[] ROTATION_KEY_TIMES = {0f, 0.22f, 0.42f, 0.72f, 0.92f, 1f};
-    private static final float[] ROTATION_VALUES = {0f, 0f, 90f, 90f, 180f, 180f};
-    private static final float[] SEPARATION_KEY_TIMES = {
-            0f, 0.04f, 0.18f, 0.24f, 0.42f, 0.54f, 0.68f, 0.74f, 0.92f, 1f
-    };
-    private static final float[] SEPARATION_VALUES = {
-            0f, 0f, 3.5f, 3.5f, 0f, 0f, 3.5f, 3.5f, 0f, 0f
-    };
     private static final TimelineEase EASING = new Spline(0.65f, 0f, 0.35f, 1f);
-    private static final TimelineEase[] ROTATION_EASINGS = {
-            EASING, EASING, EASING, EASING, EASING
-    };
-    private static final TimelineEase[] SEPARATION_EASINGS = {
-            EASING, EASING, EASING, EASING, EASING, EASING, EASING, EASING, EASING
-    };
+    private static final KeyFrames<Float> ROTATION_KEY_FRAMES = new KeyFrames<>(
+            KeyValues.create(0f, 0f, 90f, 90f, 180f, 180f),
+            new KeyTimes(0f, 0.22f, 0.42f, 0.72f, 0.92f, 1f), EASING);
+    private static final KeyFrames<Float> SEPARATION_KEY_FRAMES = new KeyFrames<>(
+            KeyValues.create(0f, 0f, 3.5f, 3.5f, 0f, 0f, 3.5f, 3.5f, 0f, 0f),
+            new KeyTimes(0f, 0.04f, 0.18f, 0.24f, 0.42f, 0.54f, 0.68f, 0.74f, 0.92f, 1f),
+            EASING);
 
-    private float progress;
-    private SwingRepaintTimeline timeline;
+    private float rotation;
+    private float separation;
+    private SwingRepaintTimeline rotationTimeline;
+    private SwingRepaintTimeline separationTimeline;
 
     /** Creates a halves spinner with the default color and duration. */
     public HalvesSpinner() {
@@ -98,30 +96,48 @@ public class HalvesSpinner extends BaseSpinner {
 
     @Override
     protected void startAnimations() {
-        if (this.timeline != null && !this.timeline.isDone()) return;
+        if (this.rotationTimeline != null) return;
 
-        this.timeline = SwingRepaintTimeline.repaintBuilder(this)
+        this.rotationTimeline = SwingRepaintTimeline.repaintBuilder(this)
                 .addPropertyToInterpolate(
-                        Timeline.<Float>property("progress")
-                                .getWith((obj, fieldName) -> progress)
-                                .setWith((obj, fieldName, value) -> progress = value)
-                                .from(0f).to(1f))
+                        Timeline.<Float>property("rotation")
+                                .getWith((obj, fieldName) -> rotation)
+                                .setWith((obj, fieldName, value) -> rotation = value)
+                                .goingThrough(ROTATION_KEY_FRAMES))
+                .setEase(new Linear())
+                .setDuration(this.duration)
+                .build();
+        this.separationTimeline = SwingRepaintTimeline.repaintBuilder(this)
+                .addPropertyToInterpolate(
+                        Timeline.<Float>property("separation")
+                                .getWith((obj, fieldName) -> separation)
+                                .setWith((obj, fieldName, value) -> separation = value)
+                                .goingThrough(SEPARATION_KEY_FRAMES))
                 .setEase(new Linear())
                 .setDuration(this.duration)
                 .build();
 
+        SwingRepaintTimeline rotationAnimation = this.rotationTimeline;
+        SwingRepaintTimeline separationAnimation = this.separationTimeline;
         SwingUtilities.invokeLater(() -> {
-            if (HalvesSpinner.this.isDisplayable()) {
-                timeline.playLoop(RepeatBehavior.LOOP);
+            if (HalvesSpinner.this.isDisplayable() &&
+                    HalvesSpinner.this.rotationTimeline == rotationAnimation &&
+                    HalvesSpinner.this.separationTimeline == separationAnimation) {
+                rotationAnimation.playLoop(RepeatBehavior.LOOP);
+                separationAnimation.playLoop(RepeatBehavior.LOOP);
             }
         });
     }
 
     @Override
     protected void stopAnimations() {
-        if (this.timeline != null) {
-            this.timeline.abort();
-            this.timeline = null;
+        if (this.rotationTimeline != null) {
+            this.rotationTimeline.abort();
+            this.rotationTimeline = null;
+        }
+        if (this.separationTimeline != null) {
+            this.separationTimeline.abort();
+            this.separationTimeline = null;
         }
     }
 
@@ -148,11 +164,6 @@ public class HalvesSpinner extends BaseSpinner {
                     float centerY = dy + dim / 2f;
                     float radius = 7f * scale;
                     float overlap = 0.4f * scale;
-                    float rotation = SpinnerAnimationUtils.interpolate(progress,
-                            ROTATION_KEY_TIMES, ROTATION_VALUES, ROTATION_EASINGS);
-                    float separation = SpinnerAnimationUtils.interpolate(progress,
-                            SEPARATION_KEY_TIMES, SEPARATION_VALUES, SEPARATION_EASINGS);
-
                     Graphics2D rotated = (Graphics2D) graphics1X.create();
                     rotated.rotate(Math.toRadians(rotation), centerX, centerY);
                     rotated.setColor(color);
